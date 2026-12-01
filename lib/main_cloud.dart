@@ -32,7 +32,15 @@ Future<void> main() async {
           FirebaseFirestore.instance,
         ),
       );
-    } catch (_) {
+    } catch (error, stackTrace) {
+      FlutterError.reportError(
+        FlutterErrorDetails(
+          exception: error,
+          stack: stackTrace,
+          library: 'Together cloud',
+          context: ErrorDescription('while initializing Firebase'),
+        ),
+      );
       home = const CloudSetupMessage(
         message: 'Could not connect to the cloud service. Check your connection and reopen the app. If this continues, contact the developer.',
       );

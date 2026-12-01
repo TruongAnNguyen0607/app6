@@ -9,7 +9,7 @@ class CloudConfig {
   );
   static const appId = String.fromEnvironment(
     'FIREBASE_APP_ID',
-    defaultValue: '1:118314016873:android:0a33cfbd1adde8e6c4c2f8',
+    defaultValue: '1:118314016873:android:49819dd224344083c4c2f8',
   );
   static const projectId = String.fromEnvironment(
     'FIREBASE_PROJECT_ID',
