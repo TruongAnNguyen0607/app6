@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="together_brand_background">#183D36</color>
+    <color name="together_brand_foreground">#D9EEAE</color>
+    <dimen name="together_brand_mark_size">108dp</dimen>
+</resources>
