@@ -62,6 +62,7 @@ class SignInPage extends StatefulWidget {
 }
 
 class _SignInPageState extends State<SignInPage> {
+  final name = TextEditingController();
   final email = TextEditingController();
   final password = TextEditingController();
   final form = GlobalKey<FormState>();
@@ -70,6 +71,7 @@ class _SignInPageState extends State<SignInPage> {
 
   @override
   void dispose() {
+    name.dispose();
     email.dispose();
     password.dispose();
     super.dispose();
@@ -83,10 +85,13 @@ class _SignInPageState extends State<SignInPage> {
     });
     try {
       if (register) {
-        await widget.auth.createUserWithEmailAndPassword(
+        final displayName = name.text.trim();
+        final messenger = ScaffoldMessenger.of(context);
+        final credential = await widget.auth.createUserWithEmailAndPassword(
           email: email.text.trim(),
           password: password.text,
         );
+        await saveName(credential.user!, displayName, messenger);
       } else {
         await widget.auth.signInWithEmailAndPassword(
           email: email.text.trim(),
@@ -122,6 +127,25 @@ class _SignInPageState extends State<SignInPage> {
     }
   }
 
+  static Future<void> saveName(
+    User user,
+    String displayName,
+    ScaffoldMessengerState messenger,
+  ) async {
+    try {
+      await user.updateDisplayName(displayName);
+    } on FirebaseAuthException {
+      if (!messenger.mounted || FirebaseAuth.instance.currentUser?.uid != user.uid) return;
+      messenger.showSnackBar(SnackBar(
+        content: const Text('Account created. Your name could not be saved.'),
+        action: SnackBarAction(
+          label: 'Retry',
+          onPressed: () => saveName(user, displayName, messenger),
+        ),
+      ));
+    }
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
     body: SafeArea(
@@ -153,6 +177,21 @@ class _SignInPageState extends State<SignInPage> {
                       'Sign in to keep your groups with you across devices.',
                     ),
                     const SizedBox(height: 28),
+                    if (register) ...[
+                      TextFormField(
+                        key: const ValueKey('signup-name'),
+                        controller: name,
+                        enabled: !busy,
+                        autofillHints: const [AutofillHints.name],
+                        textCapitalization: TextCapitalization.words,
+                        textInputAction: TextInputAction.next,
+                        decoration: const InputDecoration(labelText: 'Name'),
+                        validator: (value) => (value ?? '').trim().isEmpty
+                            ? 'Enter your name'
+                            : null,
+                      ),
+                      const SizedBox(height: 16),
+                    ],
                     TextFormField(
                       controller: email,
                       enabled: !busy,
