@@ -501,11 +501,13 @@ class _HomePageState extends State<HomePage> {
       children: [
         const Row(
           children: [
-            Text(
-              'Your total balance',
-              style: TextStyle(color: Color(0xFFCEE0D6)),
+            Expanded(
+              child: Text(
+                'Your total balance',
+                style: TextStyle(color: Color(0xFFCEE0D6)),
+              ),
             ),
-            Spacer(),
+            SizedBox(width: 8),
             Icon(Icons.account_balance_wallet_outlined, color: lime, size: 23),
           ],
         ),
@@ -599,16 +601,17 @@ class _HomePageState extends State<HomePage> {
           children: [
             const Icon(Icons.landscape_outlined, color: green, size: 28),
             const SizedBox(width: 10),
-            const Text(
-              'A LITTLE EVERY DAY',
-              style: TextStyle(
-                color: green,
-                fontSize: 13,
-                letterSpacing: 1.5,
-                fontWeight: FontWeight.w700,
+            const Expanded(
+              child: Text(
+                'A LITTLE EVERY DAY',
+                style: TextStyle(
+                  color: green,
+                  fontSize: 13,
+                  letterSpacing: 1.5,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
             ),
-            const Spacer(),
             IconButton(
               tooltip: 'Contribute to goal',
               onPressed: contribute,

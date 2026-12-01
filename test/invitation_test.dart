@@ -151,7 +151,9 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Create invitation'));
+    final createButton = find.text('Create invitation');
+    await tester.ensureVisible(createButton);
+    await tester.tap(createButton);
     await tester.pumpAndSettle();
     expect(find.text(displayInviteCode(token)), findsOneWidget);
     await tester.ensureVisible(find.text('Revoke code'));
@@ -190,7 +192,9 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Member 2'), findsOneWidget);
+      final member = find.text('Member 2');
+      await tester.scrollUntilVisible(member, 120);
+      expect(member.hitTestable(), findsOneWidget);
       await tester.tap(find.text('Add expense'));
       await tester.pumpAndSettle();
       expect(find.widgetWithText(CheckboxListTile, 'Member 2'), findsOneWidget);
