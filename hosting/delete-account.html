@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Delete your Together account</title>
+<link rel="stylesheet" href="/delete-account.css">
+<main>
+  <p class="brand">Together</p>
+  <h1>Delete your account</h1>
+  <p>Sign in with your Together email and password to request permanent account deletion. You can do this without installing the app.</p>
+  <p>After you submit, access to your Together data is paused while the Together team reviews and completes the request.</p>
+  <h2>What gets deleted</h2>
+  <p>We delete your sign-in profile, invitations you created, and expenses and payments linked to your account. We remove you from groups, delete groups that have no members left, and remove checklist items you created. Items made by others are unassigned if they were assigned to you.</p>
+  <p>Groups with other members stay. Their balances can change when linked expenses and payments are removed.</p>
+  <form id="request" method="post">
+    <label for="email">Together account email</label>
+    <input id="email" name="email" type="email" autocomplete="username" required>
+    <label for="password">Password</label>
+    <input id="password" name="password" type="password" autocomplete="current-password" required>
+    <button id="reset" type="button" class="link" disabled>Send a password reset email</button>
+    <label class="confirmation"><input type="checkbox" required> I understand that deleting my account is permanent.</label>
+    <button id="submit" type="submit" disabled>Request account deletion</button>
+  </form>
+  <p id="status" role="status"></p>
+  <noscript>Enable JavaScript to submit a deletion request.</noscript>
+</main>
+<script type="module" src="/delete-account.js"></script>
+</html>

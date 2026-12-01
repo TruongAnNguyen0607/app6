@@ -136,6 +136,56 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets(
+    'Visible deletion button opens a confirmation before requesting',
+    (tester) async {
+      final repository = FakeGroups();
+      addTearDown(repository.controller.close);
+      String? verifiedPassword;
+      var signedOut = false;
+      await tester.pumpWidget(
+        MyApp(
+          home: CloudGroupsPage(
+            userId: 'u1',
+            repository: repository,
+            onSignOut: () async {
+              signedOut = true;
+            },
+            onRequestDeletion: (password) async {
+              verifiedPassword = password;
+            },
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final deleteButton = find.widgetWithText(
+        OutlinedButton,
+        'Delete account',
+      );
+      expect(deleteButton.hitTestable(), findsOneWidget);
+      await tester.tap(deleteButton);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(verifiedPassword, isNull);
+
+      await tester.tap(deleteButton);
+      await tester.pumpAndSettle();
+      final confirmation = find.byType(AlertDialog);
+      await tester.enterText(
+        find.descendant(of: confirmation, matching: find.byType(TextField)),
+        'test-password',
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Request deletion'));
+      await tester.pumpAndSettle();
+      expect(verifiedPassword, 'test-password');
+      expect(signedOut, isTrue);
+      expect(find.text('Account deletion requested.'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
   testWidgets('Unconfigured cloud build shows an actionable message', (
     tester,
   ) async {

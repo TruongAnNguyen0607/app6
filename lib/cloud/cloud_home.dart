@@ -1,9 +1,11 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
-import 'group_repository.dart';
+import 'account_deletion.dart';
 import 'expense_repository.dart';
 import 'group_details.dart';
+import 'group_repository.dart';
 import 'invitation_repository.dart';
 import 'invitation_widgets.dart';
 import 'party_item_repository.dart';
@@ -49,6 +51,13 @@ class CloudAuthGate extends StatelessWidget {
         invitations: invitations,
         partyItemRepository: partyItemRepository,
         onSignOut: auth.signOut,
+        onRequestDeletion: user.email == null
+            ? null
+            : (password) => requestAccountDeletion(
+                user,
+                FirebaseFirestore.instance,
+                password,
+              ),
       );
     },
   );
@@ -274,6 +283,7 @@ class CloudGroupsPage extends StatefulWidget {
     required this.userId,
     required this.repository,
     required this.onSignOut,
+    this.onRequestDeletion,
     this.expenseRepository,
     this.invitations,
     this.partyItemRepository,
@@ -284,6 +294,7 @@ class CloudGroupsPage extends StatefulWidget {
   final InvitationRepository? invitations;
   final PartyItemRepository? partyItemRepository;
   final Future<void> Function() onSignOut;
+  final Future<void> Function(String password)? onRequestDeletion;
   @override
   State<CloudGroupsPage> createState() => _CloudGroupsPageState();
 }
@@ -330,6 +341,36 @@ class _CloudGroupsPageState extends State<CloudGroupsPage> {
     }
   }
 
+  Future<void> deleteAccount() async {
+    final request = widget.onRequestDeletion;
+    if (request == null) return;
+    final submitted = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => AccountDeletionDialog(onRequest: request),
+    );
+    if (submitted != true || !mounted) return;
+
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await widget.onSignOut();
+    } catch (_) {
+      if (messenger.mounted) {
+        messenger.showSnackBar(
+          const SnackBar(
+            content: Text('Deletion requested. Please sign out manually.'),
+          ),
+        );
+      }
+      return;
+    }
+    if (messenger.mounted) {
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Account deletion requested.')),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
@@ -368,6 +409,18 @@ class _CloudGroupsPageState extends State<CloudGroupsPage> {
               const Text(
                 'Your groups, expenses, and balances. All in one place.',
               ),
+              if (widget.onRequestDeletion != null) ...[
+                const SizedBox(height: 16),
+                OutlinedButton.icon(
+                  onPressed: saving ? null : deleteAccount,
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: Theme.of(context).colorScheme.error,
+                    minimumSize: const Size.fromHeight(48),
+                  ),
+                  icon: const Icon(Icons.delete_outline),
+                  label: const Text('Delete account'),
+                ),
+              ],
               const SizedBox(height: 24),
               if (widget.invitations != null)
                 Padding(
