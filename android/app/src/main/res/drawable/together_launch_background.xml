@@ -5,5 +5,5 @@
         android:width="@dimen/together_brand_mark_size"
         android:height="@dimen/together_brand_mark_size"
         android:gravity="center"
-        android:drawable="@drawable/together_brand_mark" />
+        android:drawable="@drawable/together_badge" />
 </layer-list>

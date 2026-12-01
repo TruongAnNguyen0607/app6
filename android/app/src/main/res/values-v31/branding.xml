@@ -1,9 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <dimen name="together_brand_mark_size">288dp</dimen>
     <style name="LaunchTheme" parent="@style/TogetherLaunchBase">
         <item name="android:windowBackground">@color/together_brand_background</item>
         <item name="android:windowSplashScreenBackground">@color/together_brand_background</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@drawable/together_brand_mark</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/together_badge_padded</item>
     </style>
 </resources>

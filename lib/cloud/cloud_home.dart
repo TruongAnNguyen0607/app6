@@ -160,10 +160,16 @@ class _SignInPageState extends State<SignInPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const Icon(
-                      Icons.spa_rounded,
-                      size: 48,
-                      color: Color(0xFF206653),
+                    Center(
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(20),
+                        child: Image.asset(
+                          'assets/together_logo.png',
+                          width: 132,
+                          height: 132,
+                          semanticLabel: 'Together logo',
+                        ),
+                      ),
                     ),
                     const SizedBox(height: 20),
                     Text(
