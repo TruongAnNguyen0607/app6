@@ -4,8 +4,9 @@ A Flutter group expense tracker using Firebase Authentication and Firestore.
 
 ## Run on Android
 
-The repository includes `firebase-config.android.json`, the public Firebase client
-configuration for the shared `together-8f74b` project.
+Together's Android package ID is `com.truongannguyen.together`. The repository
+includes `firebase-config.android.json` for that package in the shared Firebase
+project `together-8f74b`.
 
 Start an Android emulator or connect an Android phone, then run from this folder:
 
@@ -14,12 +15,13 @@ flutter pub get
 flutter run --dart-define-from-file=firebase-config.android.json
 ```
 
-Select the Android device if prompted. In Android Studio, add
+Select the Android device if prompted. If you use your own Android Studio run
+configuration, add
 `--dart-define-from-file=firebase-config.android.json` to the Flutter run
 configuration's additional arguments.
 
-This configuration is for Android. To run in Chrome, first register a Web app in
-the same Firebase project and supply its own Firebase client configuration.
+To run the Flutter app in Chrome, supply your own Firebase web configuration.
+The hosted account deletion page has its own web configuration.
 
 Client settings identify the Firebase project; access to group data is controlled
 by authentication and Firestore rules. Never add service-account keys or passwords
@@ -28,16 +30,19 @@ developer overrides.
 
 See [cloud setup and invitations](docs/cloud-storage.md) for more details.
 
-## Getting Started
+## Account deletion
 
-This project is a starting point for a Flutter application.
+Select **Delete account** on the Groups screen or visit the public
+[account deletion page](https://together-8f74b.web.app/delete-account). Both paths
+verify the user's password and send a request for manual processing.
 
-A few resources to get you started if this is your first Flutter project:
+To check the queue, run this command from the repository root after completing
+the [operator setup](docs/account-deletion.md#operate-the-queue):
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+```powershell
+npm run --prefix functions deletion -- list
+```
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+The [account deletion guide](docs/account-deletion.md) explains how to process
+requests, what data is removed, and how to maintain the queue on Firebase's
+free plan.
