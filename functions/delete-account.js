@@ -22,6 +22,12 @@ async function detachFromGroup(db, group, tasks, uid) {
     if (!snapshot.exists || !snapshot.get('memberIds').includes(uid)) return;
     const memberIds = snapshot.get('memberIds').filter((member) => member !== uid);
     const changes = { memberIds };
+    const memberNames = snapshot.get('memberNames');
+    if (memberNames && Object.hasOwn(memberNames, uid)) {
+      const remainingNames = { ...memberNames };
+      delete remainingNames[uid];
+      changes.memberNames = remainingNames;
+    }
     if (snapshot.get('ownerId') === uid) {
       changes.ownerId = memberIds[0] ?? null;
       changes.activeInviteCode = FieldValue.delete();

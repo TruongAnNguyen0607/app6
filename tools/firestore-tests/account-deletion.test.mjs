@@ -39,7 +39,7 @@ test('only the recently verified account may request deletion and cleanup can be
     const nested = solo.collection('expenses').doc('nested');
     const invite = db.doc('invitations/old');
     const batch = db.batch();
-    batch.set(shared, { ownerId: 'owner', memberIds: ['owner', 'guest', 'other'], activeInviteCode: 'old' });
+    batch.set(shared, { ownerId: 'owner', memberIds: ['owner', 'guest', 'other'], memberNames: { owner: 'Taylor', guest: 'Alex' }, activeInviteCode: 'old' });
     batch.set(solo, { ownerId: 'owner', memberIds: ['owner'] });
     batch.set(linked, { createdBy: 'guest', payerId: 'guest', participantIds: ['owner', 'guest'] });
     batch.set(unrelated, { createdBy: 'guest', payerId: 'guest', participantIds: ['guest', 'other'], updatedBy: 'owner' });
@@ -81,7 +81,7 @@ test('only the recently verified account may request deletion and cleanup can be
     await deleteAccount(db, auth, 'owner');
     await assert.rejects(() => auth.getUser('owner'), { code: 'auth/user-not-found' });
     assert.deepEqual((await shared.get()).data(), {
-      ownerId: 'guest', memberIds: ['guest', 'other'],
+      ownerId: 'guest', memberIds: ['guest', 'other'], memberNames: { guest: 'Alex' },
     });
     for (const ref of [solo, nested, linked, payment, createdItem, invite, linkedActivity, authoredActivity]) {
       assert.equal((await ref.get()).exists, false, ref.path);

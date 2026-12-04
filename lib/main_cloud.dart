@@ -24,7 +24,11 @@ Future<void> main() async {
       home = CloudAuthGate(
         auth: FirebaseAuth.instance,
         invitations: FirestoreInvitationRepository(FirebaseFirestore.instance),
-        repository: FirestoreGroupRepository(FirebaseFirestore.instance),
+        repository: FirestoreGroupRepository(
+          FirebaseFirestore.instance,
+          currentDisplayName: () =>
+              FirebaseAuth.instance.currentUser?.displayName,
+        ),
         expenseRepository: FirestoreExpenseRepository(
           FirebaseFirestore.instance,
         ),
