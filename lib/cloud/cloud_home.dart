@@ -9,6 +9,7 @@ import 'group_repository.dart';
 import 'invitation_repository.dart';
 import 'invitation_widgets.dart';
 import 'party_item_repository.dart';
+import 'password_reset_dialog.dart';
 
 class CloudAuthGate extends StatelessWidget {
   const CloudAuthGate({
@@ -157,6 +158,15 @@ class _SignInPageState extends State<SignInPage> {
     }
   }
 
+  Future<void> resetPassword() => showDialog<void>(
+    context: context,
+    barrierDismissible: false,
+    builder: (_) => PasswordResetDialog(
+      auth: widget.auth,
+      initialEmail: email.text,
+    ),
+  );
+
   @override
   Widget build(BuildContext context) => Scaffold(
     body: SafeArea(
@@ -235,6 +245,14 @@ class _SignInPageState extends State<SignInPage> {
                           ? 'Use at least 6 characters'
                           : null,
                     ),
+                    if (!register)
+                      Align(
+                        alignment: AlignmentDirectional.centerEnd,
+                        child: TextButton(
+                          onPressed: busy ? null : resetPassword,
+                          child: const Text('Forgot password?'),
+                        ),
+                      ),
                     if (error != null)
                       Padding(
                         padding: const EdgeInsets.only(top: 16),
