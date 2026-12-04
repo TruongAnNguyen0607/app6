@@ -42,6 +42,25 @@ test('no unauthenticated reads, listing codes, or direct membership changes', as
   await assertFails(updateDoc(groupRef(db('guest')), {memberIds: ['owner', 'guest']}));
   await assertFails(join(anon, 'guest'));
 });
+test('members can publish only their own display name without overwriting other names', async () => {
+  const owner = db('owner');
+  const guest = db('guest');
+  const stranger = db('stranger');
+  await issue(owner);
+  await assertFails(updateDoc(groupRef(guest), {'memberNames.guest': 'Alex'}));
+  await join(guest, 'guest');
+  await assertSucceeds(Promise.all([
+    updateDoc(groupRef(owner), {'memberNames.owner': 'Taylor'}),
+    updateDoc(groupRef(guest), {'memberNames.guest': 'Alex'}),
+  ]));
+  const group = await getDoc(groupRef(guest));
+  assert.deepEqual(group.data().memberNames, {owner: 'Taylor', guest: 'Alex'});
+  await assertFails(getDoc(groupRef(stranger)));
+  await assertFails(updateDoc(groupRef(guest), {'memberNames.owner': 'Wrong'}));
+  await assertFails(updateDoc(groupRef(owner), {memberNames: {owner: 'Taylor'}}));
+  await assertFails(updateDoc(groupRef(guest), {'memberNames.guest': 'x'.repeat(81)}));
+  await assertSucceeds(updateDoc(groupRef(guest), {'memberNames.guest': 'Erin'}));
+});
 test('non-owner cannot issue, rotate, revoke or modify invitation records', async () => {
   await assertFails(issue(db('guest')));
   await issue(db('owner'));

@@ -1,4 +1,5 @@
 {
   "firestore": {"rules": "firestore.rules"},
+  "hosting": {"public": "hosting", "cleanUrls": true},
   "emulators": {"auth": {"port": 9099}, "firestore": {"port": 8080}}
 }

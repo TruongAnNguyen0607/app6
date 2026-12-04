@@ -40,7 +40,7 @@ Goals, account deletion, and password reset are not implemented yet. Owners can 
 
 ## One-time developer setup
 
-1. Create/select a Firebase project. Register an Android app matching the Android application ID (currently `com.example.app6`; choose the final package ID before publication).
+1. Register an Android app with package ID `com.truongannguyen.together` in your Firebase project. Use the existing project to keep its Authentication users and Firestore data.
 2. Enable Authentication > Email/Password.
 3. Create the default Cloud Firestore database in production mode and choose its region.
 4. Copy `firebase-config.example.json` to `firebase-config.local.json`. Fill the public identifiers from that registered Android app: API key, app ID, project ID, and messaging sender ID (project number). These values are Firebase client identifiers, not service-account credentials. Never embed a service-account private key.

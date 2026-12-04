@@ -8,6 +8,7 @@ import 'cloud/cloud_home.dart';
 import 'cloud/group_repository.dart';
 import 'cloud/invitation_repository.dart';
 import 'cloud/expense_repository.dart';
+import 'cloud/party_item_repository.dart';
 import 'demo_app.dart' show MyApp;
 
 Future<void> main() async {
@@ -23,12 +24,27 @@ Future<void> main() async {
       home = CloudAuthGate(
         auth: FirebaseAuth.instance,
         invitations: FirestoreInvitationRepository(FirebaseFirestore.instance),
-        repository: FirestoreGroupRepository(FirebaseFirestore.instance),
+        repository: FirestoreGroupRepository(
+          FirebaseFirestore.instance,
+          currentDisplayName: () =>
+              FirebaseAuth.instance.currentUser?.displayName,
+        ),
         expenseRepository: FirestoreExpenseRepository(
           FirebaseFirestore.instance,
         ),
+        partyItemRepository: FirestorePartyItemRepository(
+          FirebaseFirestore.instance,
+        ),
       );
-    } catch (_) {
+    } catch (error, stackTrace) {
+      FlutterError.reportError(
+        FlutterErrorDetails(
+          exception: error,
+          stack: stackTrace,
+          library: 'Together cloud',
+          context: ErrorDescription('while initializing Firebase'),
+        ),
+      );
       home = const CloudSetupMessage(
         message: 'Could not connect to the cloud service. Check your connection and reopen the app. If this continues, contact the developer.',
       );

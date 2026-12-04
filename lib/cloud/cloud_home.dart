@@ -1,11 +1,15 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
-import 'group_repository.dart';
+import 'account_deletion.dart';
 import 'expense_repository.dart';
 import 'group_details.dart';
+import 'group_repository.dart';
 import 'invitation_repository.dart';
 import 'invitation_widgets.dart';
+import 'party_item_repository.dart';
+import 'password_reset_dialog.dart';
 
 class CloudAuthGate extends StatelessWidget {
   const CloudAuthGate({
@@ -14,15 +18,17 @@ class CloudAuthGate extends StatelessWidget {
     required this.repository,
     required this.expenseRepository,
     this.invitations,
+    this.partyItemRepository,
   });
   final FirebaseAuth auth;
   final GroupRepository repository;
   final ExpenseRepository expenseRepository;
   final InvitationRepository? invitations;
+  final PartyItemRepository? partyItemRepository;
 
   @override
   Widget build(BuildContext context) => StreamBuilder<User?>(
-    stream: auth.authStateChanges(),
+    stream: auth.userChanges(),
     builder: (context, snapshot) {
       if (snapshot.hasError) {
         return const Scaffold(
@@ -41,10 +47,20 @@ class CloudAuthGate extends StatelessWidget {
       return CloudGroupsPage(
         key: ValueKey(user.uid),
         userId: user.uid,
+        displayName: user.displayName,
+        onUpdateDisplayName: user.updateDisplayName,
         repository: repository,
         expenseRepository: expenseRepository,
         invitations: invitations,
+        partyItemRepository: partyItemRepository,
         onSignOut: auth.signOut,
+        onRequestDeletion: user.email == null
+            ? null
+            : (password) => requestAccountDeletion(
+                user,
+                FirebaseFirestore.instance,
+                password,
+              ),
       );
     },
   );
@@ -58,6 +74,7 @@ class SignInPage extends StatefulWidget {
 }
 
 class _SignInPageState extends State<SignInPage> {
+  final name = TextEditingController();
   final email = TextEditingController();
   final password = TextEditingController();
   final form = GlobalKey<FormState>();
@@ -66,6 +83,7 @@ class _SignInPageState extends State<SignInPage> {
 
   @override
   void dispose() {
+    name.dispose();
     email.dispose();
     password.dispose();
     super.dispose();
@@ -79,10 +97,13 @@ class _SignInPageState extends State<SignInPage> {
     });
     try {
       if (register) {
-        await widget.auth.createUserWithEmailAndPassword(
+        final displayName = name.text.trim();
+        final messenger = ScaffoldMessenger.of(context);
+        final credential = await widget.auth.createUserWithEmailAndPassword(
           email: email.text.trim(),
           password: password.text,
         );
+        await saveName(credential.user!, displayName, messenger);
       } else {
         await widget.auth.signInWithEmailAndPassword(
           email: email.text.trim(),
@@ -118,6 +139,34 @@ class _SignInPageState extends State<SignInPage> {
     }
   }
 
+  static Future<void> saveName(
+    User user,
+    String displayName,
+    ScaffoldMessengerState messenger,
+  ) async {
+    try {
+      await user.updateDisplayName(displayName);
+    } on FirebaseAuthException {
+      if (!messenger.mounted || FirebaseAuth.instance.currentUser?.uid != user.uid) return;
+      messenger.showSnackBar(SnackBar(
+        content: const Text('Account created. Your name could not be saved.'),
+        action: SnackBarAction(
+          label: 'Retry',
+          onPressed: () => saveName(user, displayName, messenger),
+        ),
+      ));
+    }
+  }
+
+  Future<void> resetPassword() => showDialog<void>(
+    context: context,
+    barrierDismissible: false,
+    builder: (_) => PasswordResetDialog(
+      auth: widget.auth,
+      initialEmail: email.text,
+    ),
+  );
+
   @override
   Widget build(BuildContext context) => Scaffold(
     body: SafeArea(
@@ -132,10 +181,16 @@ class _SignInPageState extends State<SignInPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const Icon(
-                      Icons.spa_rounded,
-                      size: 48,
-                      color: Color(0xFF206653),
+                    Center(
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(20),
+                        child: Image.asset(
+                          'assets/together_logo.png',
+                          width: 132,
+                          height: 132,
+                          semanticLabel: 'Together logo',
+                        ),
+                      ),
                     ),
                     const SizedBox(height: 20),
                     Text(
@@ -149,6 +204,22 @@ class _SignInPageState extends State<SignInPage> {
                       'Sign in to keep your groups with you across devices.',
                     ),
                     const SizedBox(height: 28),
+                    if (register) ...[
+                      TextFormField(
+                        key: const ValueKey('signup-name'),
+                        controller: name,
+                        enabled: !busy,
+                        maxLength: maxDisplayNameLength,
+                        autofillHints: const [AutofillHints.name],
+                        textCapitalization: TextCapitalization.words,
+                        textInputAction: TextInputAction.next,
+                        decoration: const InputDecoration(labelText: 'Name'),
+                        validator: (value) => (value ?? '').trim().isEmpty
+                            ? 'Enter your name'
+                            : null,
+                      ),
+                      const SizedBox(height: 16),
+                    ],
                     TextFormField(
                       controller: email,
                       enabled: !busy,
@@ -174,6 +245,14 @@ class _SignInPageState extends State<SignInPage> {
                           ? 'Use at least 6 characters'
                           : null,
                     ),
+                    if (!register)
+                      Align(
+                        alignment: AlignmentDirectional.centerEnd,
+                        child: TextButton(
+                          onPressed: busy ? null : resetPassword,
+                          child: const Text('Forgot password?'),
+                        ),
+                      ),
                     if (error != null)
                       Padding(
                         padding: const EdgeInsets.only(top: 16),
@@ -225,14 +304,22 @@ class CloudGroupsPage extends StatefulWidget {
     required this.userId,
     required this.repository,
     required this.onSignOut,
+    this.onRequestDeletion,
+    this.displayName,
+    this.onUpdateDisplayName,
     this.expenseRepository,
     this.invitations,
+    this.partyItemRepository,
   });
   final String userId;
   final GroupRepository repository;
   final ExpenseRepository? expenseRepository;
   final InvitationRepository? invitations;
+  final PartyItemRepository? partyItemRepository;
   final Future<void> Function() onSignOut;
+  final Future<void> Function(String password)? onRequestDeletion;
+  final String? displayName;
+  final Future<void> Function(String)? onUpdateDisplayName;
   @override
   State<CloudGroupsPage> createState() => _CloudGroupsPageState();
 }
@@ -246,6 +333,14 @@ class _CloudGroupsPageState extends State<CloudGroupsPage> {
   void initState() {
     super.initState();
     feed = widget.repository.watchGroups(widget.userId);
+  }
+
+  @override
+  void didUpdateWidget(CloudGroupsPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.displayName != widget.displayName) {
+      feed = widget.repository.watchGroups(widget.userId);
+    }
   }
 
   @override
@@ -279,11 +374,74 @@ class _CloudGroupsPageState extends State<CloudGroupsPage> {
     }
   }
 
+  Future<void> editDisplayName() async {
+    final update = widget.onUpdateDisplayName;
+    if (update == null) return;
+    final updatedName = await showDialog<String>(
+      context: context,
+      builder: (_) => _DisplayNameDialog(initialName: widget.displayName ?? ''),
+    );
+    if (updatedName == null || updatedName == widget.displayName || !mounted) {
+      return;
+    }
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await update(updatedName);
+      if (messenger.mounted) {
+        messenger.showSnackBar(const SnackBar(content: Text('Name updated.')));
+      }
+    } on FirebaseException {
+      if (messenger.mounted) {
+        messenger.showSnackBar(
+          const SnackBar(
+            content: Text('Could not update your name. Try again.'),
+          ),
+        );
+      }
+    }
+  }
+
+  Future<void> deleteAccount() async {
+    final request = widget.onRequestDeletion;
+    if (request == null) return;
+    final submitted = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => AccountDeletionDialog(onRequest: request),
+    );
+    if (submitted != true || !mounted) return;
+
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await widget.onSignOut();
+    } catch (_) {
+      if (messenger.mounted) {
+        messenger.showSnackBar(
+          const SnackBar(
+            content: Text('Deletion requested. Please sign out manually.'),
+          ),
+        );
+      }
+      return;
+    }
+    if (messenger.mounted) {
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Account deletion requested.')),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
       title: const Text('Together'),
       actions: [
+        if (widget.onUpdateDisplayName != null)
+          IconButton(
+            onPressed: saving ? null : editDisplayName,
+            tooltip: 'Edit display name',
+            icon: const Icon(Icons.manage_accounts_outlined),
+          ),
         TextButton(
           onPressed: saving
               ? null
@@ -317,6 +475,18 @@ class _CloudGroupsPageState extends State<CloudGroupsPage> {
               const Text(
                 'Your groups, expenses, and balances. All in one place.',
               ),
+              if (widget.onRequestDeletion != null) ...[
+                const SizedBox(height: 16),
+                OutlinedButton.icon(
+                  onPressed: saving ? null : deleteAccount,
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: Theme.of(context).colorScheme.error,
+                    minimumSize: const Size.fromHeight(48),
+                  ),
+                  icon: const Icon(Icons.delete_outline),
+                  label: const Text('Delete account'),
+                ),
+              ],
               const SizedBox(height: 24),
               if (widget.invitations != null)
                 Padding(
@@ -413,7 +583,7 @@ class _CloudGroupsPageState extends State<CloudGroupsPage> {
                             : data.fromCache
                             ? 'Showing saved data • cloud not confirmed'
                             : 'Up to date',
-                        style: const TextStyle(fontSize: 12),
+                        style: const TextStyle(fontSize: 15),
                       ),
                       const SizedBox(height: 16),
                       if (data.groups.isEmpty)
@@ -437,12 +607,16 @@ class _CloudGroupsPageState extends State<CloudGroupsPage> {
                                               expenses:
                                                   widget.expenseRepository!,
                                               invitations: widget.invitations!,
+                                              partyItems:
+                                                  widget.partyItemRepository,
                                             )
                                           : GroupDetailsPage(
                                               group: group,
                                               userId: widget.userId,
                                               repository:
                                                   widget.expenseRepository!,
+                                              partyItemRepository:
+                                                  widget.partyItemRepository,
                                             ),
                                     ),
                                   ),
@@ -475,5 +649,47 @@ class _CloudGroupsPageState extends State<CloudGroupsPage> {
         ),
       ),
     ),
+  );
+}
+
+class _DisplayNameDialog extends StatefulWidget {
+  const _DisplayNameDialog({required this.initialName});
+
+  final String initialName;
+
+  @override
+  State<_DisplayNameDialog> createState() => _DisplayNameDialogState();
+}
+
+class _DisplayNameDialogState extends State<_DisplayNameDialog> {
+  late String name = widget.initialName;
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Your display name'),
+    scrollable: true,
+    content: TextFormField(
+      initialValue: name,
+      maxLength: maxDisplayNameLength,
+      textCapitalization: TextCapitalization.words,
+      decoration: const InputDecoration(
+        labelText: 'Name',
+        helperText: 'Visible to people in your groups',
+        helperMaxLines: 2,
+      ),
+      onChanged: (value) => setState(() => name = value),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.of(context).pop(),
+        child: const Text('Cancel'),
+      ),
+      FilledButton(
+        onPressed: name.trim().isEmpty
+            ? null
+            : () => Navigator.of(context).pop(name.trim()),
+        child: const Text('Save name'),
+      ),
+    ],
   );
 }

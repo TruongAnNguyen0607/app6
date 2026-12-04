@@ -46,10 +46,13 @@ void main() {
         'name': 'Trip',
         'ownerId': 'u1',
         'memberIds': ['u1', 'u2'],
+        'memberNames': {'u2': ' Alex '},
       });
       expect(group.id, 'g1');
       expect(group.memberIds, ['u1', 'u2']);
       expect(() => group.memberIds.add('u3'), throwsUnsupportedError);
+      expect(group.memberNames['u2'], 'Alex');
+      expect(() => group.memberNames['u2'] = 'Erin', throwsUnsupportedError);
     },
   );
 
@@ -103,6 +106,35 @@ void main() {
     },
   );
 
+  testWidgets('An existing account can set its display name', (tester) async {
+    final repository = FakeGroups();
+    addTearDown(repository.controller.close);
+    String? savedName;
+    await tester.pumpWidget(
+      MyApp(
+        home: CloudGroupsPage(
+          userId: 'u1',
+          repository: repository,
+          onSignOut: () async {},
+          onUpdateDisplayName: (value) async {
+            savedName = value;
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Edit display name'));
+    await tester.pumpAndSettle();
+    final save = find.widgetWithText(FilledButton, 'Save name');
+    expect(tester.widget<FilledButton>(save).onPressed, isNull);
+    await tester.enterText(find.byType(TextFormField), '  Alex  ');
+    await tester.pump();
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    expect(savedName, 'Alex');
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('Failed writes preserve input and allow retry', (tester) async {
     final repository = FakeGroups()..fail = true;
     addTearDown(repository.controller.close);
@@ -135,6 +167,56 @@ void main() {
     expect(repository.created, ['u1:Dinner']);
     await tester.pumpWidget(const SizedBox());
   });
+
+  testWidgets(
+    'Visible deletion button opens a confirmation before requesting',
+    (tester) async {
+      final repository = FakeGroups();
+      addTearDown(repository.controller.close);
+      String? verifiedPassword;
+      var signedOut = false;
+      await tester.pumpWidget(
+        MyApp(
+          home: CloudGroupsPage(
+            userId: 'u1',
+            repository: repository,
+            onSignOut: () async {
+              signedOut = true;
+            },
+            onRequestDeletion: (password) async {
+              verifiedPassword = password;
+            },
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final deleteButton = find.widgetWithText(
+        OutlinedButton,
+        'Delete account',
+      );
+      expect(deleteButton.hitTestable(), findsOneWidget);
+      await tester.tap(deleteButton);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(verifiedPassword, isNull);
+
+      await tester.tap(deleteButton);
+      await tester.pumpAndSettle();
+      final confirmation = find.byType(AlertDialog);
+      await tester.enterText(
+        find.descendant(of: confirmation, matching: find.byType(TextField)),
+        'test-password',
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Request deletion'));
+      await tester.pumpAndSettle();
+      expect(verifiedPassword, 'test-password');
+      expect(signedOut, isTrue);
+      expect(find.text('Account deletion requested.'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
 
   testWidgets('Unconfigured cloud build shows an actionable message', (
     tester,

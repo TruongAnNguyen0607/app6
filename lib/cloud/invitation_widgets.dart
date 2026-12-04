@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'group_repository.dart';
 import 'invitation_repository.dart';
 import 'expense_repository.dart';
+import 'party_item_repository.dart';
 import 'group_details.dart';
 
 class LiveGroupDetails extends StatefulWidget {
@@ -13,11 +14,13 @@ class LiveGroupDetails extends StatefulWidget {
     required this.userId,
     required this.expenses,
     required this.invitations,
+    this.partyItems,
   });
   final SharedGroup group;
   final String userId;
   final ExpenseRepository expenses;
   final InvitationRepository invitations;
+  final PartyItemRepository? partyItems;
   @override
   State<LiveGroupDetails> createState() => _LiveGroupDetailsState();
 }
@@ -72,6 +75,7 @@ class _LiveGroupDetailsState extends State<LiveGroupDetails> {
         userId: widget.userId,
         repository: widget.expenses,
         invitations: widget.invitations,
+        partyItemRepository: widget.partyItems,
       );
     },
   );
@@ -149,7 +153,7 @@ class _JoinGroupDialogState extends State<JoinGroupDialog> {
               const SizedBox(height: 16),
               const Text(
                 'You’ll see the group’s expense history. Existing expenses keep their original participants; joining does not add you to old debts.',
-                style: TextStyle(fontSize: 12),
+                style: TextStyle(fontSize: 15),
               ),
               if (error != null)
                 Padding(
@@ -266,7 +270,7 @@ class _InviteMembersDialogState extends State<InviteMembersDialog> {
                   SelectableText(
                     displayInviteCode(current.code),
                     style: const TextStyle(
-                      fontSize: 22,
+                      fontSize: 24,
                       fontWeight: FontWeight.bold,
                       letterSpacing: 1,
                     ),
@@ -304,7 +308,7 @@ class _InviteMembersDialogState extends State<InviteMembersDialog> {
                 const SizedBox(height: 12),
                 const Text(
                   'Codes last 24 hours and can be used by multiple people, up to 50 group members. Replacing or revoking a code stops future joins; it does not remove existing members.',
-                  style: TextStyle(fontSize: 12),
+                  style: TextStyle(fontSize: 15),
                 ),
                 if (error != null)
                   Padding(

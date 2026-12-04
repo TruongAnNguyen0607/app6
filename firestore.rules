@@ -1,11 +1,24 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    function activeAccount() {
+      return request.auth != null
+        && !exists(/databases/$(database)/documents/accountDeletionRequests/$(request.auth.uid));
+    }
+
+    match /accountDeletionRequests/{uid} {
+      allow get: if request.auth != null && request.auth.uid == uid;
+      allow create: if request.auth != null && request.auth.uid == uid
+        && request.auth.token.auth_time >= request.time.toMillis() / 1000 - 300
+        && request.resource.data.keys().hasOnly(['requestedAt'])
+        && request.resource.data.requestedAt == request.time;
+    }
+
     match /invitations/{code} {
       // Codes have ~99 bits of randomness. Exact-code lookup only; no directory.
-      allow get: if request.auth != null;
+      allow get: if activeAccount();
       allow list: if false;
-      allow create: if request.auth != null
+      allow create: if activeAccount()
         && code.matches('^[A-HJ-NP-Z2-9]{20}$')
         && request.resource.data.keys().hasAll(['groupId', 'ownerId', 'expiresAt', 'createdAt'])
         && request.resource.data.keys().hasOnly(['groupId', 'ownerId', 'expiresAt', 'createdAt'])
@@ -41,8 +54,8 @@ service cloud.firestore {
             || (!(request.auth.uid in resource.data.memberIds)
               && members == resource.data.memberIds.concat([request.auth.uid])));
       }
-      allow read: if request.auth != null && request.auth.uid in resource.data.memberIds;
-      allow create: if request.auth != null
+      allow read: if activeAccount() && request.auth.uid in resource.data.memberIds;
+      allow create: if activeAccount()
         && request.resource.data.keys().hasAll(['name', 'ownerId', 'memberIds', 'createdAt'])
         && request.resource.data.keys().hasOnly(['name', 'ownerId', 'memberIds', 'createdAt'])
         && request.resource.data.name is string
@@ -51,20 +64,38 @@ service cloud.firestore {
         && request.resource.data.ownerId == request.auth.uid
         && request.resource.data.memberIds == [request.auth.uid]
         && request.resource.data.createdAt == request.time;
-      // Only the owner rotates codes; a code holder can append only their own UID.
-      allow update: if request.auth != null && (ownerInviteChange() || joinByInvitation());
+      function ownDisplayNameChange() {
+        let uid = request.auth.uid;
+        let names = request.resource.data.get('memberNames', {});
+        let oldNames = resource.data.get('memberNames', {});
+        let name = names.get(uid, null);
+        return uid in resource.data.memberIds
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberNames'])
+          && names.diff(oldNames).affectedKeys().hasOnly([uid])
+          && name is string && name.size() > 0 && name.size() <= 80;
+      }
+
+      allow update: if activeAccount()
+        && (ownDisplayNameChange() || ownerInviteChange() || joinByInvitation());
       allow delete: if false;
       match /expenses/{expenseId} {
         function group() {
           return get(/databases/$(database)/documents/groups/$(groupId)).data;
         }
         function isMember() {
-          return request.auth != null && request.auth.uid in group().memberIds;
+          return activeAccount() && request.auth.uid in group().memberIds;
         }
         allow read: if isMember();
+        // A base64 receipt photo is optional; when present it must be a
+        // string small enough to keep the whole document under Firestore's
+        // 1 MiB limit (the app itself compresses to well under this).
+        function validReceiptData() {
+          let receipt = request.resource.data.get('receiptData', null);
+          return receipt == null || (receipt is string && receipt.size() <= 900000);
+        }
         allow create: if isMember()
           && request.resource.data.keys().hasAll(['title', 'amountCents', 'payerId', 'participantIds', 'createdBy', 'createdAt'])
-          && request.resource.data.keys().hasOnly(['title', 'amountCents', 'payerId', 'participantIds', 'createdBy', 'createdAt'])
+          && request.resource.data.keys().hasOnly(['title', 'amountCents', 'payerId', 'participantIds', 'createdBy', 'createdAt', 'receiptData'])
           && request.resource.data.title is string
           && request.resource.data.title.size() > 0
           && request.resource.data.title.size() <= 80
@@ -78,8 +109,101 @@ service cloud.firestore {
           && request.resource.data.participantIds.toSet().size() == request.resource.data.participantIds.size()
           && group().memberIds.hasAll(request.resource.data.participantIds)
           && request.resource.data.payerId in request.resource.data.participantIds
+          && request.resource.data.createdAt == request.time
+          && validReceiptData();
+        // The person who added an expense, or the group owner, may correct or
+        // remove it. Authorship and the creation time can never be rewritten.
+        function canModify() {
+          return isMember()
+            && (resource.data.createdBy == request.auth.uid
+              || group().ownerId == request.auth.uid);
+        }
+        allow update: if canModify()
+          && request.resource.data.keys().hasAll(['title', 'amountCents', 'payerId', 'participantIds', 'createdBy', 'createdAt', 'updatedBy', 'updatedAt'])
+          && request.resource.data.keys().hasOnly(['title', 'amountCents', 'payerId', 'participantIds', 'createdBy', 'createdAt', 'updatedBy', 'updatedAt', 'receiptData'])
+          && request.resource.data.title is string
+          && request.resource.data.title.size() > 0
+          && request.resource.data.title.size() <= 80
+          && request.resource.data.amountCents is int
+          && request.resource.data.amountCents > 0
+          && request.resource.data.amountCents <= 100000000
+          && request.resource.data.participantIds is list
+          && request.resource.data.participantIds.size() > 0
+          && request.resource.data.participantIds.size() <= 50
+          && request.resource.data.participantIds.toSet().size() == request.resource.data.participantIds.size()
+          && group().memberIds.hasAll(request.resource.data.participantIds)
+          && request.resource.data.payerId in request.resource.data.participantIds
+          && request.resource.data.createdBy == resource.data.createdBy
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.updatedBy == request.auth.uid
+          && request.resource.data.updatedAt == request.time
+          && validReceiptData();
+        allow delete: if canModify();
+      }
+      // Append-only history of expense changes. Entries snapshot the title and
+      // amount so they stay meaningful after an expense is deleted.
+      match /activity/{activityId} {
+        function group() {
+          return get(/databases/$(database)/documents/groups/$(groupId)).data;
+        }
+        function isMember() {
+          return activeAccount() && request.auth.uid in group().memberIds;
+        }
+        allow read: if isMember();
+        allow create: if isMember()
+          && request.resource.data.keys().hasAll(['type', 'expenseId', 'title', 'amountCents', 'actorId', 'createdAt'])
+          && request.resource.data.keys().hasOnly(['type', 'expenseId', 'title', 'amountCents', 'actorId', 'createdAt', 'previousTitle', 'previousAmountCents'])
+          && request.resource.data.type in ['created', 'edited', 'deleted']
+          && request.resource.data.expenseId is string
+          && request.resource.data.title is string
+          && request.resource.data.title.size() <= 80
+          && request.resource.data.amountCents is int
+          && request.resource.data.amountCents > 0
+          && request.resource.data.actorId == request.auth.uid
           && request.resource.data.createdAt == request.time;
         allow update, delete: if false;
+      }
+      match /settlements/{settlementId} {
+        function group() {
+          return get(/databases/$(database)/documents/groups/$(groupId)).data;
+        }
+        function isMember() {
+          return activeAccount() && request.auth.uid in group().memberIds;
+        }
+        allow read: if isMember();
+        // Append-only record of a repayment between two distinct members. Only
+        // a party to the payment can record it, and it cannot be edited later.
+        allow create: if isMember()
+          && request.resource.data.keys().hasAll(['fromId', 'toId', 'amountCents', 'createdBy', 'createdAt'])
+          && request.resource.data.keys().hasOnly(['fromId', 'toId', 'amountCents', 'createdBy', 'createdAt'])
+          && request.resource.data.fromId is string
+          && request.resource.data.toId is string
+          && request.resource.data.fromId != request.resource.data.toId
+          && group().memberIds.hasAll([request.resource.data.fromId, request.resource.data.toId])
+          && request.resource.data.createdBy == request.auth.uid
+          && (request.auth.uid == request.resource.data.fromId || request.auth.uid == request.resource.data.toId)
+          && request.resource.data.amountCents is int
+          && request.resource.data.amountCents > 0
+          && request.resource.data.amountCents <= 100000000
+          && request.resource.data.createdAt == request.time;
+        allow update, delete: if false;
+      }
+      match /party_items/{itemId} {
+        function group() {
+          return get(/databases/$(database)/documents/groups/$(groupId)).data;
+        }
+        function isMember() {
+          return activeAccount() && request.auth.uid in group().memberIds;
+        }
+        function validAssignee() {
+          let assignee = request.resource.data.get('assignedToUserId', null);
+          return assignee == null || assignee in group().memberIds;
+        }
+        allow read, delete: if isMember();
+        allow create: if isMember() && validAssignee()
+          && request.resource.data.createdBy == request.auth.uid;
+        allow update: if isMember() && validAssignee()
+          && request.resource.data.get('createdBy', '') == resource.data.get('createdBy', '');
       }
     }
     match /{document=**} {

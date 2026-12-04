@@ -1,4 +1,4 @@
-package com.example.app6
+package com.truongannguyen.together
 
 import io.flutter.embedding.android.FlutterActivity
 
