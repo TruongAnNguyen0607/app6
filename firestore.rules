@@ -64,8 +64,19 @@ service cloud.firestore {
         && request.resource.data.ownerId == request.auth.uid
         && request.resource.data.memberIds == [request.auth.uid]
         && request.resource.data.createdAt == request.time;
-      // Only the owner rotates codes; a code holder can append only their own UID.
-      allow update: if activeAccount() && (ownerInviteChange() || joinByInvitation());
+      function ownDisplayNameChange() {
+        let uid = request.auth.uid;
+        let names = request.resource.data.get('memberNames', {});
+        let oldNames = resource.data.get('memberNames', {});
+        let name = names.get(uid, null);
+        return uid in resource.data.memberIds
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberNames'])
+          && names.diff(oldNames).affectedKeys().hasOnly([uid])
+          && name is string && name.size() > 0 && name.size() <= 80;
+      }
+
+      allow update: if activeAccount()
+        && (ownDisplayNameChange() || ownerInviteChange() || joinByInvitation());
       allow delete: if false;
       match /expenses/{expenseId} {
         function group() {

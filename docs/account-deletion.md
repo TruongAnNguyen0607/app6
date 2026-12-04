@@ -6,7 +6,7 @@ without installing the app and can reset their password there. Both paths verify
 the account password before accepting a request.
 
 Requests pause the account's access to Together's cloud data. The operator runs
-the cleanup, which disables sign-in, removes group membership and invitations,
+the cleanup, which disables sign-in, removes group membership, display names, and invitations,
 and deletes linked expenses, payments, activity history, and authored checklist
 items. It clears the user's assignments and last-editor metadata on other
 records. Empty groups and their subcollections are deleted. Shared groups stay,

@@ -11,8 +11,21 @@ import 'invitation_widgets.dart';
 import 'party_item_repository.dart';
 import 'party_item_widgets.dart';
 
-String memberLabel(SharedGroup group, String uid, String currentUser) =>
-    uid == currentUser ? 'You' : 'Member ${group.memberIds.indexOf(uid) + 1}';
+String memberLabel(SharedGroup group, String uid, String currentUser) {
+  if (uid == currentUser) return 'You';
+  final index = group.memberIds.indexOf(uid);
+  if (index == -1) return 'Former member';
+  final fallback = 'Member ${index + 1}';
+  final name = group.memberNames[uid];
+  if (name == null) return fallback;
+  final duplicate = group.memberIds.any(
+    (member) =>
+        member != uid &&
+        group.memberNames[member]?.toLowerCase() == name.toLowerCase(),
+  );
+  return duplicate ? '$name ($fallback)' : name;
+}
+
 String balanceLabel(int cents) => cents == 0
     ? 'All settled up'
     : cents > 0
@@ -278,7 +291,9 @@ class _GroupDetailsPageState extends State<GroupDetailsPage> {
                 contentPadding: EdgeInsets.zero,
                 leading: const CircleAvatar(child: Icon(Icons.person_outline)),
                 title: Text(memberLabel(widget.group, uid, widget.userId)),
-                subtitle: Text(uid == widget.userId ? 'Your account' : uid),
+                subtitle: uid == widget.userId
+                    ? Text(widget.group.memberNames[uid] ?? 'Your account')
+                    : null,
                 trailing: Text(
                   data.balanceFor(uid) == 0
                       ? 'Settled'

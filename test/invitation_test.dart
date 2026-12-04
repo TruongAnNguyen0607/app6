@@ -195,9 +195,21 @@ void main() {
       final member = find.text('Member 2');
       await tester.scrollUntilVisible(member, 120);
       expect(member.hitTestable(), findsOneWidget);
+      repo.changes.add(
+        const SharedGroup(
+          id: 'g1',
+          name: 'Saturday party',
+          ownerId: 'owner',
+          memberIds: ['owner', 'guest'],
+          memberNames: {'owner': 'Taylor', 'guest': 'Alex'},
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Alex').hitTestable(), findsOneWidget);
+      expect(find.text('Member 2'), findsNothing);
       await tester.tap(find.text('Add expense'));
       await tester.pumpAndSettle();
-      expect(find.widgetWithText(CheckboxListTile, 'Member 2'), findsOneWidget);
+      expect(find.widgetWithText(CheckboxListTile, 'Alex'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
     },
