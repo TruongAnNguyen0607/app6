@@ -34,6 +34,7 @@ String balanceLabel(int cents) => cents == 0
     : cents > 0
     ? 'You’re owed ${dollars(cents)}'
     : 'You owe ${dollars(-cents)}';
+
 /// The person who added an expense, or the group owner, may edit or delete it.
 bool canModifyExpense(SharedExpense expense, SharedGroup group, String uid) =>
     expense.createdBy == uid || group.ownerId == uid;
@@ -303,8 +304,10 @@ class _GroupDetailsPageState extends State<GroupDetailsPage> {
                 side: const BorderSide(color: Color(0xFFE5E9E1)),
               ),
               child: ListTile(
-                contentPadding:
-                    const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 6,
+                ),
                 leading: Container(
                   padding: const EdgeInsets.all(10),
                   decoration: BoxDecoration(
@@ -329,10 +332,9 @@ class _GroupDetailsPageState extends State<GroupDetailsPage> {
                   color: Color(0xFF183D36),
                 ),
                 onTap: () {
-                  final repo = widget.partyItemRepository ??
-                      FirestorePartyItemRepository(
-                        FirebaseFirestore.instance,
-                      );
+                  final repo =
+                      widget.partyItemRepository ??
+                      FirestorePartyItemRepository(FirebaseFirestore.instance);
                   Navigator.of(context).push(
                     MaterialPageRoute<void>(
                       builder: (_) => PartyItemSelectionPage(
@@ -425,16 +427,28 @@ class _GroupDetailsPageState extends State<GroupDetailsPage> {
                             fit: BoxFit.cover,
                           ),
                         ),
-                  title: Text(expense.title),
+                  // The amount sits under the name so that names keep the full
+                  // row width on narrow phones, next to the actions menu.
+                  title: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        expense.title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      Text(
+                        dollars(expense.amountCents),
+                        style: const TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                    ],
+                  ),
                   subtitle: Text(
                     '${memberLabel(widget.group, expense.payerId, widget.userId)} paid • ${expense.participantIds.length} participant(s)${expense.updatedBy == null ? '' : ' • Edited'}\nYour share: ${dollars(expense.shares[widget.userId] ?? 0)}',
                   ),
-                  trailing: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(dollars(expense.amountCents)),
-                      if (canModify(expense))
-                        PopupMenuButton<String>(
+                  trailing: !canModify(expense)
+                      ? null
+                      : PopupMenuButton<String>(
                           tooltip: 'Expense actions',
                           onSelected: (action) => action == 'edit'
                               ? editExpense(expense)
@@ -447,8 +461,6 @@ class _GroupDetailsPageState extends State<GroupDetailsPage> {
                             ),
                           ],
                         ),
-                    ],
-                  ),
                   onTap: expense.receiptData == null
                       ? null
                       : () => Navigator.of(context).push(
@@ -747,7 +759,11 @@ class _AddCloudExpenseState extends State<AddCloudExpense> {
                           backgroundColor: Colors.black54,
                         ),
                         onPressed: saving ? null : removeReceipt,
-                        icon: const Icon(Icons.close, color: Colors.white, size: 18),
+                        icon: const Icon(
+                          Icons.close,
+                          color: Colors.white,
+                          size: 18,
+                        ),
                       ),
                     ),
                   ],
@@ -894,8 +910,7 @@ class _SettleUpDialogState extends State<SettleUpDialog> {
     } catch (_) {
       if (mounted) {
         setState(
-          () => error =
-              'Could not save. Check your connection and confirm the updated database rules are published.',
+          () => error = 'Could not save. Check your connection and confirm the updated database rules are published.',
         );
       }
     } finally {
@@ -919,7 +934,9 @@ class _SettleUpDialogState extends State<SettleUpDialog> {
             TextFormField(
               controller: amount,
               enabled: !saving,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
               decoration: const InputDecoration(
                 labelText: 'Amount paid (USD)',
                 helperText: 'Lower the amount to record a partial payment',
