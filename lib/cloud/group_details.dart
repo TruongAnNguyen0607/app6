@@ -1,8 +1,11 @@
 import 'dart:convert';
 import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 
 import 'expense_repository.dart';
 import 'group_repository.dart';
@@ -315,12 +318,31 @@ class _GroupDetailsPageState extends State<GroupDetailsPage> {
             for (final expense in data.expenses)
               Card(
                 child: ListTile(
-                  leading: const Icon(Icons.receipt_long_outlined),
+                  leading: expense.receiptData == null
+                      ? const Icon(Icons.receipt_long_outlined)
+                      : ClipRRect(
+                          borderRadius: BorderRadius.circular(6),
+                          child: Image.memory(
+                            base64Decode(expense.receiptData!),
+                            width: 40,
+                            height: 40,
+                            fit: BoxFit.cover,
+                          ),
+                        ),
                   title: Text(expense.title),
                   subtitle: Text(
                     '${memberLabel(widget.group, expense.payerId, widget.userId)} paid • ${expense.participantIds.length} participant(s)\nYour share: ${dollars(expense.shares[widget.userId] ?? 0)}',
                   ),
                   trailing: Text(dollars(expense.amountCents)),
+                  onTap: expense.receiptData == null
+                      ? null
+                      : () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => ReceiptViewerPage(
+                              bytes: base64Decode(expense.receiptData!),
+                            ),
+                          ),
+                        ),
                 ),
               ),
           ],
@@ -351,6 +373,7 @@ class _AddCloudExpenseState extends State<AddCloudExpense> {
   late Set<String> participants;
   bool saving = false;
   String? error;
+  Uint8List? receiptBytes;
   // One ID per form prevents duplicate writes from repeated submissions.
   final id = base64UrlEncode(
     List<int>.generate(18, (_) => Random.secure().nextInt(256)),
@@ -369,6 +392,62 @@ class _AddCloudExpenseState extends State<AddCloudExpense> {
     super.dispose();
   }
 
+  // Camera capture isn't available on desktop; gallery picking still is.
+  bool get _supportsCamera =>
+      !kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.android ||
+          defaultTargetPlatform == TargetPlatform.iOS);
+
+  Future<void> pickReceipt() async {
+    final source = await showModalBottomSheet<ImageSource>(
+      context: context,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (_supportsCamera)
+              ListTile(
+                leading: const Icon(Icons.photo_camera_outlined),
+                title: const Text('Take photo'),
+                onTap: () => Navigator.pop(context, ImageSource.camera),
+              ),
+            ListTile(
+              leading: const Icon(Icons.photo_library_outlined),
+              title: const Text('Choose from gallery'),
+              onTap: () => Navigator.pop(context, ImageSource.gallery),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (source == null) return;
+    final picked = await ImagePicker().pickImage(
+      source: source,
+      imageQuality: 50,
+      maxWidth: 1000,
+    );
+    if (picked == null) return;
+    final bytes = await picked.readAsBytes();
+    if (bytes.length > maxReceiptBytes) {
+      if (mounted) {
+        setState(
+          () => error =
+              'That photo is too large to attach (even after compression). '
+              'Try a simpler photo or crop it tighter.',
+        );
+      }
+      return;
+    }
+    if (mounted) {
+      setState(() {
+        receiptBytes = bytes;
+        error = null;
+      });
+    }
+  }
+
+  void removeReceipt() => setState(() => receiptBytes = null);
+
   Future<void> save() async {
     if (saving) return;
     if (!form.currentState!.validate()) return;
@@ -381,6 +460,7 @@ class _AddCloudExpenseState extends State<AddCloudExpense> {
       error = null;
     });
     try {
+      final bytes = receiptBytes;
       await widget.repository.addExpense(
         widget.group.id,
         SharedExpense(
@@ -390,6 +470,7 @@ class _AddCloudExpenseState extends State<AddCloudExpense> {
           payerId: payer,
           participantIds: participants.toList(),
           createdBy: widget.userId,
+          receiptData: bytes == null ? null : base64Encode(bytes),
         ),
       );
       if (mounted) Navigator.pop(context);
@@ -446,7 +527,63 @@ class _AddCloudExpenseState extends State<AddCloudExpense> {
                   ? 'Enter 0.01–1,000,000 with up to 2 decimal places'
                   : null,
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    receiptBytes == null
+                        ? 'No receipt attached'
+                        : 'Receipt attached',
+                  ),
+                ),
+                IconButton(
+                  tooltip: receiptBytes == null
+                      ? 'Add receipt photo'
+                      : 'Replace receipt photo',
+                  onPressed: saving ? null : pickReceipt,
+                  icon: const Icon(Icons.add_a_photo_outlined),
+                ),
+              ],
+            ),
+            if (receiptBytes != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Stack(
+                  children: [
+                    GestureDetector(
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) =>
+                              ReceiptViewerPage(bytes: receiptBytes!),
+                        ),
+                      ),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(12),
+                        child: Image.memory(
+                          receiptBytes!,
+                          height: 120,
+                          width: double.infinity,
+                          fit: BoxFit.cover,
+                        ),
+                      ),
+                    ),
+                    Positioned(
+                      top: 4,
+                      right: 4,
+                      child: IconButton(
+                        tooltip: 'Remove receipt photo',
+                        style: IconButton.styleFrom(
+                          backgroundColor: Colors.black54,
+                        ),
+                        onPressed: saving ? null : removeReceipt,
+                        icon: const Icon(Icons.close, color: Colors.white, size: 18),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            const SizedBox(height: 4),
             DropdownButtonFormField<String>(
               initialValue: payer,
               decoration: const InputDecoration(labelText: 'Paid by'),
@@ -672,5 +809,22 @@ class _GroupSummaryState extends State<GroupSummary> {
             : ''}',
       );
     },
+  );
+}
+
+/// Full-screen, pinch-to-zoom view of a receipt photo. Pass [url] for an
+/// uploaded receipt or [bytes] for one still staged in the add-expense form.
+class ReceiptViewerPage extends StatelessWidget {
+  const ReceiptViewerPage({super.key, required this.bytes});
+  final Uint8List bytes;
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: Colors.black,
+    appBar: AppBar(
+      backgroundColor: Colors.black,
+      iconTheme: const IconThemeData(color: Colors.white),
+      title: const Text('Receipt', style: TextStyle(color: Colors.white)),
+    ),
+    body: Center(child: InteractiveViewer(child: Image.memory(bytes))),
   );
 }

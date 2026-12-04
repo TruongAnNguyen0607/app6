@@ -1,6 +1,11 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
+
+/// Keeps a base64-encoded receipt photo (plus the rest of the expense
+/// document) comfortably under Firestore's 1 MiB document limit.
+const maxReceiptBytes = 650 * 1024;
 
 int? parseCents(String value) {
   final text = value.trim();
@@ -22,10 +27,13 @@ class SharedExpense {
     required this.payerId,
     required List<String> participantIds,
     required this.createdBy,
+    this.receiptData,
   }) : participantIds = List.unmodifiable(participantIds);
   final String id, title, payerId, createdBy;
   final int amountCents;
   final List<String> participantIds;
+  /// Base64-encoded receipt photo, stored inline on the expense document.
+  final String? receiptData;
 
   factory SharedExpense.fromMap(String id, Map<String, dynamic> map) =>
       SharedExpense(
@@ -35,6 +43,7 @@ class SharedExpense {
         payerId: map['payerId'] as String,
         participantIds: (map['participantIds'] as List).cast<String>(),
         createdBy: map['createdBy'] as String,
+        receiptData: map['receiptData'] as String?,
       );
 
   Map<String, int> get shares {
@@ -212,7 +221,9 @@ class FirestoreExpenseRepository
         expense.amountCents <= 0 ||
         expense.amountCents > 100000000 ||
         expense.participantIds.isEmpty ||
-        !expense.participantIds.contains(expense.payerId)) {
+        !expense.participantIds.contains(expense.payerId) ||
+        (expense.receiptData != null &&
+            base64Decode(expense.receiptData!).length > maxReceiptBytes)) {
       throw ArgumentError('Invalid expense');
     }
     return firestore
@@ -227,6 +238,7 @@ class FirestoreExpenseRepository
           'participantIds': expense.participantIds,
           'createdBy': expense.createdBy,
           'createdAt': FieldValue.serverTimestamp(),
+          if (expense.receiptData != null) 'receiptData': expense.receiptData,
         });
   }
 
